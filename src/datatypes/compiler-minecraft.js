@@ -34,8 +34,15 @@ module.exports = {
       code += 'const data = []\n'
       code += 'while (true) {\n'
       code += '  const item = ctx.u8(buffer, cursor).value\n'
-      code += '  buffer[cursor] = buffer[cursor] & 127\n'
-      code += '  const elem = ' + compiler.callType(type, 'cursor') + '\n'
+      // Read the element with the continuation bit cleared, then restore it: the packet
+      // buffer is also emitted as `raw` and may be forwarded unchanged.
+      code += '  buffer[cursor] = item & 127\n'
+      code += '  let elem\n'
+      code += '  try {\n'
+      code += '    elem = ' + compiler.callType(type, 'cursor') + '\n'
+      code += '  } finally {\n'
+      code += '    buffer[cursor] = item\n'
+      code += '  }\n'
       code += '  data.push(elem.value)\n'
       code += '  cursor += elem.size\n'
       code += '  if ((item & 128) === 0) return { value: data, size: cursor - offset }\n'
@@ -71,7 +78,8 @@ if (n !== 0) {
   }
     `.trim())
     }],
-    lpVec3: ['native', minecraft.lpVec3[0]]
+    lpVec3: ['native', minecraft.lpVec3[0]],
+    entityDelta: ['native', minecraft.entityDelta[0]]
   },
   Write: {
     varlong: ['native', minecraft.varlong[1]],
@@ -137,7 +145,8 @@ if (${baseName} != null) {
 return offset
     `.trim())
     }],
-    lpVec3: ['native', minecraft.lpVec3[1]]
+    lpVec3: ['native', minecraft.lpVec3[1]],
+    entityDelta: ['native', minecraft.entityDelta[1]]
   },
   SizeOf: {
     varlong: ['native', minecraft.varlong[2]],
@@ -197,6 +206,7 @@ if (${baseName} != null) {
 return size
       `.trim())
     }],
-    lpVec3: ['native', minecraft.lpVec3[2]]
+    lpVec3: ['native', minecraft.lpVec3[2]],
+    entityDelta: ['native', minecraft.entityDelta[2]]
   }
 }

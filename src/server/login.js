@@ -2,13 +2,16 @@ const uuid = require('../datatypes/uuid')
 const crypto = require('crypto')
 const pluginChannels = require('../client/pluginChannels')
 const states = require('../states')
-const yggdrasil = require('yggdrasil')
 const chatPlugin = require('./chat')
 const { concat } = require('../transforms/binaryStream')
 const { mojangPublicKeyPem } = require('./constants')
 const debug = require('debug')('minecraft-protocol')
-const NodeRSA = require('node-rsa')
 const nbt = require('prismarine-nbt')
+
+let cachedMojangPubKey
+function getMojangPubKey () {
+  return (cachedMojangPubKey ??= crypto.createPublicKey(mojangPublicKeyPem))
+}
 
 /**
  * @param {import('../index').Client} client
@@ -16,9 +19,8 @@ const nbt = require('prismarine-nbt')
  * @param {Object} options
  */
 module.exports = function (client, server, options) {
-  const mojangPubKey = crypto.createPublicKey(mojangPublicKeyPem)
   const raise = (translatableError) => client.end(translatableError, JSON.stringify({ translate: translatableError }))
-  const yggdrasilServer = yggdrasil.server({ agent: options.agent })
+  let yggdrasilServer
   const {
     'online-mode': onlineMode = true,
     kickTimeout = 30 * 1000,
@@ -72,7 +74,7 @@ module.exports = function (client, server, options) {
           : Buffer.from(packet.signature.timestamp + mcPubKeyToPem(packet.signature.publicKey), 'utf8') // (expires at + publicKey)
 
         // This makes sure 'signable' when signed with the mojang private key equals signature in this packet
-        if (!crypto.verify('RSA-SHA1', signable, mojangPubKey, packet.signature.signature)) {
+        if (!crypto.verify('RSA-SHA1', signable, getMojangPubKey(), packet.signature.signature)) {
           debug('Signature mismatch')
           raise('multiplayer.disconnect.invalid_public_key_signature')
           return
@@ -114,6 +116,7 @@ module.exports = function (client, server, options) {
       }
     }
 
+    const NodeRSA = require('node-rsa')
     const keyRsa = new NodeRSA(server.serverKey.exportKey('pkcs1'), 'private', { encryptionScheme: 'pkcs1' })
     keyRsa.setOptions({ environment: 'browser' })
 
@@ -155,6 +158,7 @@ module.exports = function (client, server, options) {
     nextStep()
 
     function verifyUsername () {
+      yggdrasilServer ??= require('yggdrasil').server({ agent: options.agent })
       yggdrasilServer.hasJoined(client.username, serverId, sharedSecret, client.publicKey, function (err, profile) {
         if (err) {
           client.end('Failed to verify username!')

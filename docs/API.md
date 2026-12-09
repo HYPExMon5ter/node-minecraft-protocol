@@ -242,6 +242,8 @@ The latency of the client, in ms. Updated at each keep alive.
 
 An object index by version/state/direction/name, see client_custom_packet for an example
 
+The protocol compiled from a `customPackets` object is cached for that object and reused by every client, server and state change given the same object. Treat it as immutable after first use: pass a new object to change the schema. Different objects never share compiled protocols, and the shared minecraft-data schema is not modified.
+
 ### client.protocolVersion
 
 The client's protocol version
@@ -327,6 +329,12 @@ Unregister a channel `name` and send the unregister packet if `custom` is true.
 
 ### client.chat(message)
 Send a chat message to the server, with signing on 1.19+.
+
+On 1.19.3+ with a chat session (signed in with Microsoft), chat written before the server has applied the session is held and sent, in order, once it has.
+
+### client.requestStatistics() : Promise<packet>
+
+Request the player's statistics and resolve with the `statistics` packet that answers the request. The server answers in the order it received the requests, after the game packets written before them, so the answer also means those packets have been processed.
 
 ### client.signMessage(message: string, timestamp: BigInt, salt?: number, preview?: string, acknowledgements?: Buffer[]) : Buffer
 

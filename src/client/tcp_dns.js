@@ -24,7 +24,7 @@ module.exports = function (client, options) {
           // Error resolving domain
           if (err) {
             // Could not resolve SRV lookup, connect directly
-            client.setSocket(net.connect(options.port, options.host))
+            client.setSocket(net.connect({ port: options.port, host: options.host, noDelay: true }))
             return
           }
 
@@ -32,15 +32,15 @@ module.exports = function (client, options) {
           if (addresses && addresses.length > 0) {
             options.host = addresses[0].name
             options.port = addresses[0].port
-            client.setSocket(net.connect(addresses[0].port, addresses[0].name))
+            client.setSocket(net.connect({ port: addresses[0].port, host: addresses[0].name, noDelay: true }))
           } else {
             // Otherwise, just connect using the provided hostname and port
-            client.setSocket(net.connect(options.port, options.host))
+            client.setSocket(net.connect({ port: options.port, host: options.host, noDelay: true }))
           }
         })
       } else {
         // Otherwise, just connect using the provided hostname and port
-        client.setSocket(net.connect(options.port, options.host))
+        client.setSocket(net.connect({ port: options.port, host: options.host, noDelay: true }))
       }
     }
   }
