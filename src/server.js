@@ -23,7 +23,7 @@ class Server extends EventEmitter {
   listen (port, host) {
     const self = this
     let nextId = 0
-    self.socketServer = net.createServer()
+    self.socketServer = net.createServer({ noDelay: true })
     self.socketServer.on('connection', socket => {
       const client = new Client(true, this.version, this.customPackets, this.hideErrors)
       client._end = client.end

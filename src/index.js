@@ -1,20 +1,37 @@
 'use strict'
 
-const Client = require('./client')
-const Server = require('./server')
-const serializer = require('./transforms/serializer')
-const createClient = require('./createClient')
-const createServer = require('./createServer')
+const states = require('./states')
+const version = require('./version')
+
+let serializer
+function getSerializer () {
+  return (serializer ??= require('./transforms/serializer'))
+}
+
+const lazy = (getter) => {
+  let value
+  return {
+    enumerable: true,
+    configurable: true,
+    get () {
+      if (value === undefined) value = getter()
+      return value
+    }
+  }
+}
 
 module.exports = {
-  createClient,
-  createServer,
-  Client,
-  Server,
-  states: require('./states'),
-  createSerializer: serializer.createSerializer,
-  createDeserializer: serializer.createDeserializer,
-  ping: require('./ping'),
-  supportedVersions: require('./version').supportedVersions,
-  defaultVersion: require('./version').defaultVersion
+  states,
+  supportedVersions: version.supportedVersions,
+  defaultVersion: version.defaultVersion
 }
+
+Object.defineProperties(module.exports, {
+  createClient: lazy(() => require('./createClient')),
+  createServer: lazy(() => require('./createServer')),
+  Client: lazy(() => require('./client')),
+  Server: lazy(() => require('./server')),
+  createSerializer: lazy(() => getSerializer().createSerializer),
+  createDeserializer: lazy(() => getSerializer().createDeserializer),
+  ping: lazy(() => require('./ping'))
+})

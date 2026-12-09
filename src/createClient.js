@@ -6,12 +6,9 @@ const assert = require('assert')
 const encrypt = require('./client/encrypt')
 const keepalive = require('./client/keepalive')
 const compress = require('./client/compress')
-const auth = require('./client/mojangAuth')
-const microsoftAuth = require('./client/microsoftAuth')
 const setProtocol = require('./client/setProtocol')
 const play = require('./client/play')
 const tcpDns = require('./client/tcp_dns')
-const autoVersion = require('./client/autoVersion')
 const pluginChannels = require('./client/pluginChannels')
 const versionChecking = require('./client/versionChecking')
 const uuid = require('./datatypes/uuid')
@@ -43,10 +40,11 @@ function createClient (options) {
   } else {
     switch (options.auth) {
       case 'mojang':
-        auth(client, options)
+        require('./client/mojangAuth')(client, options)
         onReady()
         break
-      case 'microsoft':
+      case 'microsoft': {
+        const microsoftAuth = require('./client/microsoftAuth')
         if (options.realms) {
           microsoftAuth.realmAuthenticate(client, options).then(() => microsoftAuth.authenticate(client, options)).catch((err) => client.emit('error', err)).then(onReady)
         } else {
@@ -54,6 +52,7 @@ function createClient (options) {
           onReady()
         }
         break
+      }
       case 'offline':
       default:
         client.username = options.username
@@ -66,7 +65,7 @@ function createClient (options) {
   }
 
   function onReady () {
-    if (options.version === false) autoVersion(client, options)
+    if (options.version === false) require('./client/autoVersion')(client, options)
     setProtocol(client, options)
     keepalive(client, options)
     encrypt(client, options)

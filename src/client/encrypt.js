@@ -2,11 +2,10 @@
 
 const crypto = require('crypto')
 const debug = require('debug')('minecraft-protocol')
-const yggdrasil = require('yggdrasil')
 const { concat } = require('../transforms/binaryStream')
 
 module.exports = function (client, options) {
-  const yggdrasilServer = yggdrasil.server({ agent: options.agent, host: options.sessionServer || 'https://sessionserver.mojang.com' })
+  let yggdrasilServer
   client.once('encryption_begin', onEncryptionKeyRequest)
 
   function onEncryptionKeyRequest (packet) {
@@ -38,6 +37,7 @@ module.exports = function (client, options) {
       }
 
       function joinServerRequest (cb) {
+        yggdrasilServer ??= require('yggdrasil').server({ agent: options.agent, host: options.sessionServer || 'https://sessionserver.mojang.com' })
         yggdrasilServer.join(options.accessToken, client.session.selectedProfile.id,
           packet.serverId, sharedSecret, packet.publicKey, cb)
       }

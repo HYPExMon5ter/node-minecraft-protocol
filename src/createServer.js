@@ -1,7 +1,6 @@
 'use strict'
 
 const DefaultServerImpl = require('./server')
-const NodeRSA = require('node-rsa')
 const plugins = [
   require('./server/handshake'),
   require('./server/keepalive'),
@@ -54,6 +53,7 @@ function createServer (options = {}) {
   Object.defineProperty(server, 'serverKey', {
     configurable: true,
     get () {
+      const NodeRSA = require('node-rsa')
       this.serverKey = new NodeRSA({ b: 1024 })
       return this.serverKey
     },
