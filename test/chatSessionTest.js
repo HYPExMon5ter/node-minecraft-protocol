@@ -75,7 +75,7 @@ describe('chat session', () => {
     assert.deepStrictEqual(client.written.map(packet => packet.params), [{ actionId: 'request_stats' }, { actionId: 'request_stats' }])
   })
 
-  for (const [version, params] of [['1.8.8', { payload: 1 }], ['1.12.2', { actionId: 1 }], ['1.21.11', { actionId: 1 }], ['26.1', { actionId: 'request_stats' }]]) {
+  for (const [version, params] of [['1.8.8', { payload: 'request_stats' }], ['1.12.2', { actionId: 'request_stats' }], ['1.21.11', { actionId: 'request_stats' }], ['26.1', { actionId: 'request_stats' }]]) {
     it(`requests statistics with the ${version} packet layout`, () => {
       const client = playClient(version, { keys: false })
       client.requestStatistics()
