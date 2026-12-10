@@ -202,6 +202,7 @@ server.on('playerJoin', function(client) {
 
 * Ensure your system has the `java` executable in `PATH`.
 * `MC_SERVER_JAR_DIR=some/path/to/store/minecraft/server/ MC_USERNAME=email@example.com MC_PASSWORD=password npm test`
+* Set `MC_DUMP_DIR=some/path` to keep the login and registry packets `clientTest.js` receives.
 
 ## Debugging
 

@@ -33,7 +33,9 @@ class Server extends EventEmitter {
             ? nbt.comp({ text: nbt.string(endReason) })
             : JSON.stringify({ text: endReason })
           client.write('kick_disconnect', { reason: fullReason })
-        } else if (client.state === states.LOGIN) {
+        } else if (client.state === states.LOGIN && !client._awaitingLoginAck) {
+          // After login success the client already expects configuration packets (compressed, on
+          // 26.4+) and would misread a login disconnect. Vanilla closes without a reason here too.
           fullReason ||= JSON.stringify({ text: endReason })
           client.write('disconnect', { reason: fullReason })
         }

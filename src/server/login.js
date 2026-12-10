@@ -260,6 +260,7 @@ module.exports = function (client, server, options) {
       options: { encryption: false, compression: true } // added in 26.4, likewise
     })
     if (client.supportFeature('hasConfigurationState')) {
+      client._awaitingLoginAck = true
       client.once('login_acknowledged', onClientLoginAck)
     } else {
       client.state = states.PLAY
@@ -295,6 +296,7 @@ module.exports = function (client, server, options) {
   }
 
   function onClientLoginAck () {
+    client._awaitingLoginAck = false
     // Must stay synchronous: the client's first compressed packet can be in the same chunk
     if (client.supportFeature('loginUsesX25519')) client.compressionThreshold = COMPRESSION_THRESHOLD
     client.state = states.CONFIGURATION

@@ -30,6 +30,40 @@ async function pingWhenReady (options, attempts = 20) {
   }
 }
 
+// Saves the login and registry packets, from which minecraft-data's loginPacket.json is made
+function dumpServerData (client, dumpPath) {
+  fs.mkdirSync(path.dirname(dumpPath), { recursive: true })
+  fs.rmSync(dumpPath + '_registry_data.json', { force: true })
+  client.on('raw.registry_data', (buffer) => {
+    fs.writeFileSync(dumpPath + '_registry_data.bin', buffer)
+  })
+  client.on('registry_data', (json) => {
+    if (json.codec) { // Pre 1.20.5, codec is 1 json
+      fs.writeFileSync(dumpPath + '_registry_data.json', JSON.stringify(json))
+    } else { // 1.20.5+, codec is many nbt's each with their own ids, merge them
+      let currentData = {}
+      if (fs.existsSync(dumpPath + '_registry_data.json')) {
+        currentData = JSON.parse(fs.readFileSync(dumpPath + '_registry_data.json', 'utf8'))
+      }
+      currentData[json.id] = json
+      fs.writeFileSync(dumpPath + '_registry_data.json', JSON.stringify(currentData))
+    }
+    console.log('Wrote registry data')
+  })
+  client.on('login', (packet) => {
+    fs.writeFileSync(dumpPath + '_login.json', JSON.stringify(packet))
+    if (fs.existsSync(dumpPath + '_registry_data.json')) {
+      // generate a loginPacket.json for minecraft-data
+      const codec = JSON.parse(fs.readFileSync(dumpPath + '_registry_data.json'))
+      fs.writeFileSync(dumpPath + '_loginPacket.json', JSON.stringify({
+        ...packet,
+        dimensionCodec: codec.codec || codec
+      }, null, 2))
+      console.log('Wrote loginPacket.json')
+    }
+  })
+}
+
 const Wrap = require('minecraft-wrap').Wrap
 
 for (const supportedVersion of mc.supportedVersions) {
@@ -137,37 +171,7 @@ for (const supportedVersion of mc.supportedVersions) {
           console.log('Client now in state', state)
         })
 
-        // ** Dump some server data **
-        fs.rmSync(MC_SERVER_DIR + '_registry_data.json', { force: true })
-        client.on('raw.registry_data', (buffer) => {
-          fs.writeFileSync(MC_SERVER_DIR + '_registry_data.bin', buffer)
-        })
-        client.on('registry_data', (json) => {
-          if (json.codec) { // Pre 1.20.5, codec is 1 json
-            fs.writeFileSync(MC_SERVER_DIR + '_registry_data.json', JSON.stringify(json))
-          } else { // 1.20.5+, codec is many nbt's each with their own ids, merge them
-            let currentData = {}
-            if (fs.existsSync(MC_SERVER_DIR + '_registry_data.json')) {
-              currentData = JSON.parse(fs.readFileSync(MC_SERVER_DIR + '_registry_data.json', 'utf8'))
-            }
-            currentData[json.id] = json
-            fs.writeFileSync(MC_SERVER_DIR + '_registry_data.json', JSON.stringify(currentData))
-          }
-          console.log('Wrote registry data')
-        })
-        client.on('login', (packet) => {
-          fs.writeFileSync(MC_SERVER_DIR + '_login.json', JSON.stringify(packet))
-          if (fs.existsSync(MC_SERVER_DIR + '_registry_data.json')) {
-            // generate a loginPacket.json for minecraft-data
-            const codec = JSON.parse(fs.readFileSync(MC_SERVER_DIR + '_registry_data.json'))
-            fs.writeFileSync(MC_SERVER_DIR + '_loginPacket.json', JSON.stringify({
-              ...packet,
-              dimensionCodec: codec.codec || codec
-            }, null, 2))
-            console.log('Wrote loginPacket.json')
-          }
-        })
-        // ** End dumping code **
+        if (process.env.MC_DUMP_DIR) dumpServerData(client, path.join(process.env.MC_DUMP_DIR, 'server_' + supportedVersion))
 
         const lineListener = function (line) {
           const match = line.match(/\[Server thread\/INFO\]: (?:\[Not Secure\] )?<(.+?)> (.+)/)
