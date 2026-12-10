@@ -217,6 +217,13 @@ set DEBUG=minecraft-protocol
 node your_script.js
 ```
 
+## Protocol cache
+
+The packet code generated for each version, state and direction is kept on disk, in `nmp-protodef-cache` in the system's temporary directory, so that later processes start faster.
+
+* `NMP_PROTO_CACHE_DIR=some/path` stores it elsewhere. Its content is executed, so only use a directory that other users can't write to.
+* `NMP_PROTO_CACHE=0` disables it.
+
 ## Contribute
 
 Please read https://github.com/PrismarineJS/prismarine-contribute

@@ -6,6 +6,8 @@ const { ProtoDefCompiler } = require('protodef').Compiler
 const nbt = require('prismarine-nbt')
 const minecraft = require('../datatypes/minecraft')
 const states = require('../states')
+// Browser builds replace this module with an empty one
+const { compileProtocol = compiler => compiler.compileProtoDefSync() } = require('./protoCache')
 const merge = require('lodash.merge')
 
 const minecraftData = require('minecraft-data')
@@ -44,7 +46,7 @@ function createProtocol (state, direction, version, customPackets, compiled = tr
     compiler.addTypes(require('../datatypes/compiler-minecraft'))
     compiler.addProtocol(mergedProtocol, [state, direction])
     nbt.addTypesToCompiler('big', compiler)
-    const proto = compiler.compileProtoDefSync()
+    const proto = compileProtocol(compiler, `${version};${state};${direction}`)
     cache[key] = proto
     return proto
   }

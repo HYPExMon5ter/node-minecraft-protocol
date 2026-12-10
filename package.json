@@ -31,7 +31,10 @@
   "engines": {
     "node": ">=22"
   },
-  "browser": "src/browser.js",
+  "browser": {
+    "./src/index.js": "./src/browser.js",
+    "./src/transforms/protoCache.js": false
+  },
   "devDependencies": {
     "@types/node": "^26.1.1",
     "espower-loader": "^1.0.0",
