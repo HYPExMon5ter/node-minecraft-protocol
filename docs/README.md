@@ -9,6 +9,25 @@
 
 Parse and serialize minecraft packets, plus authentication and encryption.
 
+## About this fork
+
+A fork of [PrismarineJS/node-minecraft-protocol](https://github.com/PrismarineJS/node-minecraft-protocol) 1.68.0, made for [this Mineflayer fork](https://github.com/HYPExMon5ter/mineflayer).
+
+**Added**
+ * Java 26.2, 26.3 and 26.4, for clients and servers. 26.4 replaced the login encryption: X25519 key agreement with HKDF-derived keys for each direction, and compression that starts at `login_acknowledged`.
+ * `client.requestStatistics()`, a round trip that keeps concurrent requests in order.
+
+**Faster**
+ * Compiled protocols are kept on disk as V8 bytecode, so later runs skip compiling them. Loading every 26.4 state took 37 ms instead of 570 ms.
+ * Modules load when first used, and sockets set `TCP_NODELAY`.
+ * Protocols built from one `customPackets` object compile once instead of on every state change.
+
+**Fixed**
+ * Signed chat sent right after joining a 26.1+ online-mode server was rejected.
+ * Chat timestamps could go backwards when the system clock changed, which gets a client disconnected.
+ * Reading `entity_equipment` modified the raw packet, so proxies forwarded a truncated list.
+ * Closing a 1.20.2+ server connection during login sent a packet the client misread.
+
 ## Features
 
  * Supports Minecraft PC version
