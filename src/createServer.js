@@ -22,6 +22,7 @@ function createServer (options = {}) {
     Server = DefaultServerImpl,
     version,
     favicon,
+    contact,
     customPackets,
     motdMsg, // This is when you want to send formated motd's from ChatMessage instances
     socketType = 'tcp'
@@ -44,6 +45,7 @@ function createServer (options = {}) {
   server.playerCount = 0
   server.onlineModeExceptions = Object.create(null)
   server.favicon = favicon
+  server.contact = contact
   server.options = options
   options.registryCodec = options.registryCodec || mcData.registryCodec || mcData.loginPacket?.dimensionCodec
 

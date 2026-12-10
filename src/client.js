@@ -76,7 +76,7 @@ class Client extends EventEmitter {
       const deserializerDirection = this.isServer ? 'toServer' : 'toClient'
       e.field = [this.protocolState, deserializerDirection].concat(parts).join('.')
       e.message = e.buffer ? `Parse error for ${e.field} (${e.buffer?.length} bytes, ${e.buffer?.toString('hex').slice(0, 6)}...) : ${e.message}` : `Parse error for ${e.field}: ${e.message}`
-      if (!this.compressor) { this.splitter.pipe(this.deserializer) } else { this.decompressor.pipe(this.deserializer) }
+      if (!this.decompressor) { this.splitter.pipe(this.deserializer) } else { this.decompressor.pipe(this.deserializer) }
       this.emit('error', e)
     })
     this._mcBundle = []
@@ -120,28 +120,22 @@ class Client extends EventEmitter {
     const oldProperty = this.protocolState
     this.protocolState = newProperty
 
+    // Each direction can be compressed without the other while logging in on 26.4+
+    const packetSource = this.decompressor ?? this.splitter
+    const packetSink = this.compressor ?? this.framer
+
     if (this.serializer) {
-      if (!this.compressor) {
-        this.serializer.unpipe()
-        this.splitter.unpipe(this.deserializer)
-      } else {
-        this.serializer.unpipe(this.compressor)
-        this.decompressor.unpipe(this.deserializer)
-      }
+      this.serializer.unpipe(packetSink)
+      packetSource.unpipe(this.deserializer)
 
       this.serializer.removeAllListeners()
       this.deserializer.removeAllListeners()
     }
     this.setSerializer(this.protocolState)
 
-    if (!this.compressor) {
-      this.serializer.pipe(this.framer)
-      this.splitter.pipe(this.deserializer)
-    } else {
-      this.serializer.pipe(this.compressor)
-      if (globalThis.debugNMP) this.decompressor.on('data', (data) => { console.log('DES>', data.toString('hex')) })
-      this.decompressor.pipe(this.deserializer)
-    }
+    this.serializer.pipe(packetSink)
+    if (globalThis.debugNMP) this.decompressor?.on('data', (data) => { console.log('DES>', data.toString('hex')) })
+    packetSource.pipe(this.deserializer)
 
     this.emit('state', newProperty, oldProperty)
   }
@@ -209,31 +203,55 @@ class Client extends EventEmitter {
     }
   }
 
+  /** Encrypts both directions with a shared secret. 26.4+ has keys per direction instead. */
   setEncryption (sharedSecret) {
+    this.setOutboundEncryption(sharedSecret)
+    this.setInboundEncryption(sharedSecret)
+  }
+
+  setOutboundEncryption (key, iv) {
     if (this.cipher != null) { this.emit('error', new Error('Set encryption twice!')) }
-    this.cipher = createCipher(sharedSecret)
+    this.cipher = createCipher(key, iv)
     this.cipher.on('error', (err) => this.emit('error', err))
     this.framer.unpipe(this.socket)
     this.framer.pipe(this.cipher).pipe(this.socket)
-    this.decipher = createDecipher(sharedSecret)
+  }
+
+  setInboundEncryption (key, iv) {
+    if (this.decipher != null) { this.emit('error', new Error('Set decryption twice!')) }
+    this.decipher = createDecipher(key, iv)
     this.decipher.on('error', (err) => this.emit('error', err))
     this.socket.unpipe(this.splitter)
     this.socket.pipe(this.decipher).pipe(this.splitter)
+    // What arrived in the same chunk as the packet being handled is already encrypted
+    const unread = this.splitter.takeUnread()
+    if (unread.length > 0) this.decipher.write(unread)
   }
 
   setCompressionThreshold (threshold) {
+    this.setOutboundCompression(threshold)
+    this.setInboundCompression(threshold)
+  }
+
+  setOutboundCompression (threshold) {
     if (this.compressor == null) {
       this.compressor = compression.createCompressor(threshold)
       this.compressor.on('error', (err) => this.emit('error', err))
       this.serializer.unpipe(this.framer)
       this.serializer.pipe(this.compressor).pipe(this.framer)
+    } else {
+      this.compressor.compressionThreshold = threshold
+    }
+  }
+
+  setInboundCompression (threshold) {
+    if (this.decompressor == null) {
       this.decompressor = compression.createDecompressor(threshold, this.hideErrors)
       this.decompressor.on('error', (err) => this.emit('error', err))
       this.splitter.unpipe(this.deserializer)
       this.splitter.pipe(this.decompressor).pipe(this.deserializer)
     } else {
-      this.decompressor.threshold = threshold
-      this.compressor.threshold = threshold
+      this.decompressor.compressionThreshold = threshold
     }
   }
 

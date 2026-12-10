@@ -45,30 +45,28 @@ class Splitter extends Transform {
       return cb()
     }
 
-    let offset = 0
-    let value, size
-    let stop = false
-    try {
-      ({ value, size } = readVarInt(this.buffer, offset))
-    } catch (e) {
-      if (!(e.partialReadError)) {
+    while (this.buffer.length > 0) {
+      let value, size
+      try {
+        ({ value, size } = readVarInt(this.buffer, 0))
+      } catch (e) {
+        if (e.partialReadError) break
         throw e
-      } else { stop = true }
-    }
-    if (!stop) {
-      while (this.buffer.length >= offset + size + value) {
-        try {
-          this.push(this.buffer.slice(offset + size, offset + size + value))
-          offset += size + value;
-          ({ value, size } = readVarInt(this.buffer, offset))
-        } catch (e) {
-          if (e.partialReadError) {
-            break
-          } else { throw e }
-        }
       }
+      if (value < 0) return cb(new Error(`Invalid packet length ${value}`))
+      if (this.buffer.length < size + value) break
+      const packet = this.buffer.slice(size, size + value)
+      // Consume the packet before pushing it: its handler runs inside push(), and may call takeUnread()
+      this.buffer = this.buffer.slice(size + value)
+      this.push(packet)
     }
-    this.buffer = this.buffer.slice(offset)
     return cb()
+  }
+
+  /** Removes and returns the bytes received after the last packet pushed. */
+  takeUnread () {
+    const unread = this.buffer
+    this.buffer = Buffer.alloc(0)
+    return unread
   }
 }

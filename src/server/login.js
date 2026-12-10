@@ -8,6 +8,8 @@ const { mojangPublicKeyPem } = require('./constants')
 const debug = require('debug')('minecraft-protocol')
 const nbt = require('prismarine-nbt')
 
+const COMPRESSION_THRESHOLD = 256 // vanilla's default
+
 let cachedMojangPubKey
 function getMojangPubKey () {
   return (cachedMojangPubKey ??= crypto.createPublicKey(mojangPublicKeyPem))
@@ -87,7 +89,9 @@ module.exports = function (client, server, options) {
       }
     }
 
-    if (needToVerify) {
+    if (needToVerify && mcData.supportFeature('loginUsesX25519')) {
+      exchangeSessionKeys()
+    } else if (needToVerify) {
       serverId = crypto.randomBytes(4).toString('hex')
       client.verifyToken = crypto.randomBytes(4)
       const publicKeyStrArr = server.serverKey.exportKey('pkcs8-public-pem').split('\n')
@@ -105,6 +109,64 @@ module.exports = function (client, server, options) {
       })
     } else {
       loginClient()
+    }
+  }
+
+  // 26.4+
+  function exchangeSessionKeys () {
+    const { createSessionKeys, generateKeyPair, signaturesMatch } = require('../transforms/sessionKeys')
+    const keyPair = generateKeyPair()
+    const salt = crypto.randomBytes(8).readBigInt64BE()
+    const shouldAuthenticate = true
+    serverId = 'server'
+    client.publicKey = keyPair.publicKey
+    client.once('encryption_begin', onSessionKeyResponse)
+    client.write('encryption_begin', { salt, serverId, publicKey: client.publicKey, shouldAuthenticate })
+
+    async function onSessionKeyResponse (packet) {
+      let keys
+      try {
+        keys = createSessionKeys({
+          isServer: true,
+          privateKey: keyPair.privateKey,
+          serverPublicKey: keyPair.publicKey,
+          clientPublicKey: packet.publicKey,
+          salt,
+          serverId,
+          username: client.username,
+          protocolVersion: client.protocolVersion,
+          shouldAuthenticate
+        })
+      } catch (err) {
+        debug(err)
+        client.end('InvalidSessionKey')
+        return
+      }
+      if (!signaturesMatch(keys.signature, packet.signature)) {
+        client.end('InvalidSessionKey')
+        return
+      }
+
+      let profile
+      try {
+        profile = await require('../sessionServer').hasJoined({
+          host: options.sessionServer,
+          agent: options.agent,
+          username: client.username,
+          serverId: keys.sessionServerId
+        })
+      } catch (err) {
+        debug(err)
+        client.end('Failed to verify username!')
+        return
+      }
+
+      client.once('options_applied', () => {
+        client.setInboundEncryption(keys.clientToServer.key, keys.clientToServer.iv)
+        client.setOutboundEncryption(keys.serverToClient.key, keys.serverToClient.iv)
+        loginVerifiedClient(profile)
+      })
+      client.write('apply_options', { options: { encryption: true, compression: false } })
     }
   }
 
@@ -158,20 +220,24 @@ module.exports = function (client, server, options) {
     nextStep()
 
     function verifyUsername () {
-      yggdrasilServer ??= require('yggdrasil').server({ agent: options.agent })
+      yggdrasilServer ??= require('yggdrasil').server({ agent: options.agent, host: options.sessionServer || undefined })
       yggdrasilServer.hasJoined(client.username, serverId, sharedSecret, client.publicKey, function (err, profile) {
         if (err) {
           client.end('Failed to verify username!')
           return
         }
-        // Convert to a valid UUID until the session server updates and does
-        // it automatically
-        client.uuid = profile.id.replace(/(\w{8})(\w{4})(\w{4})(\w{4})(\w{12})/, '$1-$2-$3-$4-$5')
-        client.username = profile.name
-        client.profile = profile
-        loginClient()
+        loginVerifiedClient(profile)
       })
     }
+  }
+
+  function loginVerifiedClient (profile) {
+    // Convert to a valid UUID until the session server updates and does
+    // it automatically
+    client.uuid = profile.id.replace(/(\w{8})(\w{4})(\w{4})(\w{4})(\w{12})/, '$1-$2-$3-$4-$5')
+    client.username = profile.name
+    client.profile = profile
+    loginClient()
   }
 
   function loginClient () {
@@ -181,15 +247,17 @@ module.exports = function (client, server, options) {
     }
     options.beforeLogin?.(client)
     if (client.protocolVersion >= 27) { // 14w28a (27) added whole-protocol compression (http://wiki.vg/Protocol_History#14w28a), earlier versions per-packet compressed TODO: refactor into minecraft-data
-      client.write('compress', { threshold: 256 }) // Default threshold is 256
-      client.compressionThreshold = 256
+      client.write('compress', { threshold: COMPRESSION_THRESHOLD })
+      // On 26.4+ compression only starts at login_acknowledged
+      if (!client.supportFeature('loginUsesX25519')) client.compressionThreshold = COMPRESSION_THRESHOLD
     }
     // TODO: find out what properties are on 'success' packet
     client.write('success', {
       uuid: client.uuid,
       username: client.username,
       properties: [],
-      sessionId: crypto.randomUUID() // added to packet_success in 26.2 (protocol 776); ignored by protodef on older versions' schemas
+      sessionId: crypto.randomUUID(), // added to packet_success in 26.2 (protocol 776); ignored by protodef on older versions' schemas
+      options: { encryption: false, compression: true } // added in 26.4, likewise
     })
     if (client.supportFeature('hasConfigurationState')) {
       client.once('login_acknowledged', onClientLoginAck)
@@ -227,6 +295,8 @@ module.exports = function (client, server, options) {
   }
 
   function onClientLoginAck () {
+    // Must stay synchronous: the client's first compressed packet can be in the same chunk
+    if (client.supportFeature('loginUsesX25519')) client.compressionThreshold = COMPRESSION_THRESHOLD
     client.state = states.CONFIGURATION
     if (client.supportFeature('segmentedRegistryCodecData')) {
       for (const key in options.registryCodec) {

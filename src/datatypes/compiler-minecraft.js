@@ -79,7 +79,8 @@ if (n !== 0) {
     `.trim())
     }],
     lpVec3: ['native', minecraft.lpVec3[0]],
-    entityDelta: ['native', minecraft.entityDelta[0]]
+    entityDelta: ['native', minecraft.entityDelta[0]],
+    entityDeltaV2: ['native', minecraft.entityDeltaV2[0]]
   },
   Write: {
     varlong: ['native', minecraft.varlong[1]],
@@ -146,7 +147,8 @@ return offset
     `.trim())
     }],
     lpVec3: ['native', minecraft.lpVec3[1]],
-    entityDelta: ['native', minecraft.entityDelta[1]]
+    entityDelta: ['native', minecraft.entityDelta[1]],
+    entityDeltaV2: ['native', minecraft.entityDeltaV2[1]]
   },
   SizeOf: {
     varlong: ['native', minecraft.varlong[2]],
@@ -207,6 +209,7 @@ return size
       `.trim())
     }],
     lpVec3: ['native', minecraft.lpVec3[2]],
-    entityDelta: ['native', minecraft.entityDelta[2]]
+    entityDelta: ['native', minecraft.entityDelta[2]],
+    entityDeltaV2: ['native', minecraft.entityDeltaV2[2]]
   }
 }

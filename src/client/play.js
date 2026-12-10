@@ -1,5 +1,6 @@
 const states = require('../states')
 const signedChatPlugin = require('./chat')
+const applyConnectionOptions = require('./connectionOptions')
 const uuid = require('uuid-1345')
 
 module.exports = function (client, options) {
@@ -55,7 +56,7 @@ module.exports = function (client, options) {
     client.username = packet.username
 
     if (mcData.supportFeature('hasConfigurationState')) {
-      client.write('login_acknowledged', {})
+      applyConnectionOptions(client, packet.options, 'login_acknowledged')
       enterConfigState(onReady)
       // Server can tell client to re-enter config state
       client.on('start_configuration', () => enterConfigState())

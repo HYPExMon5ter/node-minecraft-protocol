@@ -31,6 +31,9 @@ module.exports = function (client, server, { version, fallbackVersion }) {
       client.end('Wrong protocol version, expected: ' + server.mcversion.version + ' and you are using: ' + client.protocolVersion)
     }
 
+    // 26.4+ clients can append connection properties to the host they dialed: host?key=value
+    if (client._supportFeature('loginUsesX25519')) client.serverHost = packet.serverHost.split('?')[0]
+
     if (packet.nextState === 1) {
       client.state = states.STATUS
     } else if (packet.nextState === 2) {

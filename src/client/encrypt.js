@@ -3,10 +3,65 @@
 const crypto = require('crypto')
 const debug = require('debug')('minecraft-protocol')
 const { concat } = require('../transforms/binaryStream')
+const applyConnectionOptions = require('./connectionOptions')
 
 module.exports = function (client, options) {
   let yggdrasilServer
-  client.once('encryption_begin', onEncryptionKeyRequest)
+  client.once('encryption_begin', (packet) => {
+    const mcData = require('minecraft-data')(client.version)
+    if (mcData.supportFeature('loginUsesX25519')) {
+      onSessionKeyRequest(packet)
+    } else {
+      onEncryptionKeyRequest(packet)
+    }
+  })
+  client.on('apply_options', (packet) => applyConnectionOptions(client, packet.options, 'options_applied'))
+
+  // 26.4+. Encryption does not start here, but when the server asks for it: see connectionOptions.js
+  async function onSessionKeyRequest (packet) {
+    const { createSessionKeys, generateKeyPair } = require('../transforms/sessionKeys')
+    const keyPair = generateKeyPair()
+    try {
+      client._sessionKeys = createSessionKeys({
+        isServer: false,
+        privateKey: keyPair.privateKey,
+        serverPublicKey: packet.publicKey,
+        clientPublicKey: keyPair.publicKey,
+        salt: packet.salt.valueOf(),
+        serverId: packet.serverId,
+        username: client.username,
+        protocolVersion: options.protocolVersion,
+        shouldAuthenticate: packet.shouldAuthenticate
+      })
+    } catch (err) {
+      client.emit('error', err)
+      client.end('encryptionSecretError')
+      return
+    }
+
+    if (packet.shouldAuthenticate && options.haveCredentials) {
+      try {
+        await require('../sessionServer').join({
+          host: options.sessionServer,
+          agent: options.agent,
+          accessToken: options.accessToken,
+          selectedProfile: client.session.selectedProfile.id,
+          serverId: client._sessionKeys.sessionServerId
+        })
+      } catch (err) {
+        client.emit('error', err)
+        client.end('encryptionLoginError')
+        return
+      }
+    } else if (packet.shouldAuthenticate) {
+      debug('This server appears to be an online server and you are providing no password, the authentication will probably fail')
+    }
+
+    client.write('encryption_begin', {
+      publicKey: keyPair.publicKey,
+      signature: client._sessionKeys.signature
+    })
+  }
 
   function onEncryptionKeyRequest (packet) {
     crypto.randomBytes(16, gotSharedSecret)

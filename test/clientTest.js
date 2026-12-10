@@ -58,7 +58,9 @@ for (const supportedVersion of mc.supportedVersions) {
 
     before(async function () {
       this.timeout(30 * 1000)
-      await download(version.minecraftVersion, MC_SERVER_JAR)
+      if (!fs.existsSync(MC_SERVER_JAR) || fs.statSync(MC_SERVER_JAR).size === 0) {
+        await download(version.minecraftVersion, MC_SERVER_JAR)
+      }
       PORT = await getPort()
       console.log(`Port chosen: ${PORT}`)
     })

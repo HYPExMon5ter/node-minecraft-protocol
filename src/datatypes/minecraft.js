@@ -14,7 +14,8 @@ module.exports = {
   entityMetadataLoop: [readEntityMetadata, writeEntityMetadata, sizeOfEntityMetadata],
   topBitSetTerminatedArray: [readTopBitSetTerminatedArray, writeTopBitSetTerminatedArray, sizeOfTopBitSetTerminatedArray],
   lpVec3: [readLpVec3, writeLpVec3, sizeOfLpVec3],
-  entityDelta: [readEntityDelta, writeEntityDelta, sizeOfEntityDelta]
+  entityDelta: [readEntityDelta, writeEntityDelta, sizeOfEntityDelta],
+  entityDeltaV2: [readEntityDeltaV2, writeEntityDeltaV2, sizeOfEntityDeltaV2]
 }
 const PartialReadError = require('protodef').utils.PartialReadError
 
@@ -112,6 +113,61 @@ function sizeOfEntityDelta (value) {
     }
   }
   return size
+}
+
+// 26.4+: entityDelta with a `startImmediately` bool between the properties and the steps of the
+// stepped format. The linear format is unchanged, and always reads as startImmediately: false.
+//
+// Parsed shape: { onGround: boolean, startImmediately: boolean, steps: [{ dX, dY, dZ, ticks }, ...] }
+const isLinearDelta = ({ steps }) => steps.length === 1 && steps[0].ticks === 0
+
+function entityDeltaV2Properties (value) {
+  if (value.steps.length === 0) throw new RangeError('entityDeltaV2 requires at least one step')
+  return (value.onGround ? 1 : 0) | ((isLinearDelta(value) ? 0 : value.steps.length) << 1)
+}
+
+function readEntityDeltaV2 (buffer, offset) {
+  let cursor = offset
+  const take = (size) => {
+    if (cursor + size > buffer.length) throw new PartialReadError('Unexpected buffer end while reading entityDeltaV2')
+    cursor += size
+    return cursor - size
+  }
+  const takeVarInt = () => {
+    const { value, size } = readVarInt(buffer, cursor)
+    cursor += size
+    return value
+  }
+
+  const properties = takeVarInt()
+  const stepCount = properties >>> 1
+  const startImmediately = stepCount > 0 && buffer.readUInt8(take(1)) !== 0
+  const steps = []
+  for (let i = 0; i < Math.max(stepCount, 1); i++) {
+    const ticks = stepCount > 0 ? takeVarInt() : 0
+    const at = take(6)
+    steps.push({ dX: buffer.readInt16BE(at), dY: buffer.readInt16BE(at + 2), dZ: buffer.readInt16BE(at + 4), ticks })
+  }
+
+  return { value: { onGround: (properties & 1) !== 0, startImmediately, steps }, size: cursor - offset }
+}
+
+function writeEntityDeltaV2 (value, buffer, offset) {
+  const linear = isLinearDelta(value)
+  offset = writeVarInt(entityDeltaV2Properties(value), buffer, offset)
+  if (!linear) offset = buffer.writeUInt8(value.startImmediately ? 1 : 0, offset)
+  for (const step of value.steps) {
+    if (!linear) offset = writeVarInt(step.ticks, buffer, offset)
+    offset = buffer.writeInt16BE(step.dX, offset)
+    offset = buffer.writeInt16BE(step.dY, offset)
+    offset = buffer.writeInt16BE(step.dZ, offset)
+  }
+  return offset
+}
+
+function sizeOfEntityDeltaV2 (value) {
+  const size = sizeOfVarInt(entityDeltaV2Properties(value)) + value.steps.length * 6
+  return isLinearDelta(value) ? size : value.steps.reduce((acc, step) => acc + sizeOfVarInt(step.ticks), size + 1)
 }
 
 function readVarLong (buffer, offset) {

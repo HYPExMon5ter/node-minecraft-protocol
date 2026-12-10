@@ -5,7 +5,7 @@ const mc = require('../')
 
 describe('login compatibility', function () {
   this.timeout(10000)
-  for (const version of ['1.8.8', '26.1', '26.2', '26.3']) {
+  for (const version of ['1.8.8', '26.1', '26.2', '26.3', '26.4']) {
     it(`completes offline login on ${version}`, async () => {
       const server = mc.createServer({ version, 'online-mode': false, port: 0 })
       let client

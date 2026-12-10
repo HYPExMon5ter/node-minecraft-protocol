@@ -424,6 +424,7 @@ const values = {
   },
   lpVec3: { x: 0, y: 0, z: 0 },
   entityDelta: { onGround: true, steps: [{ dX: 1, dY: -2, dZ: 3, ticks: 0 }] },
+  entityDeltaV2: { onGround: true, startImmediately: true, steps: [{ dX: 1, dY: -2, dZ: 3, ticks: 2 }] },
   ExplosionParticleEntry: {
     data: { // ExplosionParticleInfo
       particle: {

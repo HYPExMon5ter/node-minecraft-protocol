@@ -36,7 +36,8 @@ module.exports = function (client, server, { beforePing = null, version, fallbac
         sample: []
       },
       description: server.motdMsg ?? { text: server.motd },
-      favicon: server.favicon
+      favicon: server.favicon,
+      contact: server.contact // 26.4+, left out if undefined
     }
 
     function answerToPing (err, response) {

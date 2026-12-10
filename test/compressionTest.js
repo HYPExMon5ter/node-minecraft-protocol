@@ -5,7 +5,7 @@
 const assert = require('assert')
 const zlib = require('zlib')
 const [, writeVarInt, sizeOfVarInt] = require('protodef').types.varint
-const { supportedVersions } = require('../src/version')
+const { Client, supportedVersions } = require('../')
 const { createCompressor, createDecompressor } = require('../src/transforms/compression')
 
 const MAX_UNCOMPRESSED_LENGTH = 8388608 // 2 ** 23
@@ -61,6 +61,13 @@ for (const supportedVersion of supportedVersions) {
       const packet = framePacket(MAX_UNCOMPRESSED_LENGTH + 1, zlib.deflateSync(Buffer.from('x')))
       const out = await pump(createDecompressor(0, true), packet)
       assert.strictEqual(out.length, 0, 'over-cap declared length should be dropped before inflating')
+    })
+
+    it('changes the threshold of a client that already compresses', () => {
+      const client = new Client(false, supportedVersion)
+      client.compressionThreshold = 256
+      client.compressionThreshold = 1024
+      assert.strictEqual(client.compressionThreshold, 1024)
     })
 
     it('round-trips a packet at the maximum uncompressed length', async () => {

@@ -168,6 +168,7 @@ declare module 'minecraft-protocol' {
 		motd: string
 		motdMsg?: Object
 		favicon: string
+		contact?: string
 		serverKey: NodeRSA
 		close(): void
 		on(event: 'connection', handler: (client: ServerClient) => PromiseLike): this
@@ -205,6 +206,10 @@ declare module 'minecraft-protocol' {
 		version?: string | false
 		fallbackVersion?: string
 		favicon?: string
+		/** (26.4+) Contact to report in the server status */
+		contact?: string
+		/** Session server to verify players with in online mode */
+		sessionServer?: string
 		customPackets?: any
 		errorHandler?: (client: Client, error: Error) => void
 		hideErrors?: boolean
