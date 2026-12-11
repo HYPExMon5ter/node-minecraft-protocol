@@ -288,11 +288,7 @@ const values = {
   switch: function (typeArgs, context) {
     const i = typeArgs.fields[getField(typeArgs.compareTo, context)]
     if (i === undefined) {
-      if (typeArgs.default === undefined) {
-        typeArgs.default = 'void'
-        // throw new Error("couldn't find the field " + typeArgs.compareTo + ' of the compareTo and the default is not defined')
-      }
-      return getValue(typeArgs.default, context)
+      return getValue(typeArgs.default ?? 'void', context)
     } else { return getValue(i, context) }
   },
   option: function (typeArgs, context) {
